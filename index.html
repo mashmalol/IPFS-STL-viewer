@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>STL Viewer · Blender Plus</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg: #0b0b0b;
+            --panel: #0f1113;
+            --accent: #2ecc71;
+            --muted: #9aa0a6;
+            --text: #e6eef1;
+            --font-retro: 'Press Start 2P', monospace;
+            --font-mono: 'VT323', monospace;
+            --border: rgba(255, 255, 255, 0.06);
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        html,
+        body,
+        #app {
+            height: 100%;
+            width: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-mono), monospace;
+            overflow: hidden;
+            position: relative;
+        }
+        #app {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── digital rain ── */
+        #rainCanvas {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* ── three.js canvas ── */
+        canvas#c {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            position: absolute;
+            left: 0;
+            top: 0;
+            z-index: 2;
+            pointer-events: auto;
+        }
+
+        /* ── top bar ── */
+        #topbar {
+            position: absolute;
+            left: 12px;
+            top: 12px;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: rgba(11, 11, 11, 0.5);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 8px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            pointer-events: auto;
+        }
+        #topbar .brand {
+            font-family: var(--font-retro), monospace;
+            font-size: 12px;
+            color: var(--accent);
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+        }
+        #topbar .brand span {
+            color: var(--muted);
+            font-size: 10px;
+        }
+        #topbar button,
+        #topbar label {
+            font-family: var(--font-retro), monospace;
+            font-size: 9px;
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text);
+            cursor: pointer;
+            transition: background 0.15s;
+            touch-action: manipulation;
+            white-space: nowrap;
+        }
+        #topbar button:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+        #topbar button.primary {
+            background: rgba(46, 204, 113, 0.15);
+            border-color: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+        }
+        #topbar button.primary:hover {
+            background: rgba(46, 204, 113, 0.25);
+        }
+        #topbar button.danger {
+            background: rgba(231, 76, 60, 0.08);
+            border-color: rgba(231, 76, 60, 0.12);
+            color: #e74c3c;
+        }
+        #topbar button.danger:hover {
+            background: rgba(231, 76, 60, 0.15);
+        }
+        #topbar input[type="file"] {
+            display: none;
+        }
+        #topbar .file-label {
+            cursor: pointer;
+        }
+        #topbar .status {
+            font-family: var(--font-mono), monospace;
+            font-size: 11px;
+            color: var(--muted);
+            letter-spacing: 0.03em;
+            padding: 4px 8px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 6px;
+            border: 1px solid transparent;
+            max-width: 280px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #topbar .status.ok {
+            color: var(--accent);
+            border-color: rgba(46, 204, 113, 0.15);
+        }
+
+        /* ── bottom info ── */
+        #bottombar {
+            position: absolute;
+            left: 12px;
+            bottom: 12px;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: rgba(11, 11, 11, 0.4);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            pointer-events: none;
+            font-size: 10px;
+            color: var(--muted);
+            font-family: var(--font-mono), monospace;
+            letter-spacing: 0.02em;
+        }
+        #bottombar strong {
+            color: var(--text);
+            font-weight: normal;
+        }
+        #bottombar .dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+            margin-right: 4px;
+            animation: pulse-dot 1.2s ease-in-out infinite;
+        }
+        @keyframes pulse-dot {
+            0%,
+            100% {
+                opacity: 0.3;
+                transform: scale(0.9);
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.2);
+            }
+        }
+
+        /* ── right panel (controls) ── */
+        #panel {
+            position: absolute;
+            right: 14px;
+            top: 60px;
+            z-index: 25;
+            width: 220px;
+            max-width: 36vw;
+            background: rgba(11, 11, 11, 0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px;
+            font-family: var(--font-retro), monospace;
+            font-size: 9px;
+            color: var(--muted);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: auto;
+            max-height: calc(100% - 100px);
+            overflow-y: auto;
+        }
+        #panel .row {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        #panel .row button {
+            flex: 1;
+            min-width: 48px;
+            font-family: var(--font-retro), monospace;
+            font-size: 8px;
+            padding: 5px 6px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--text);
+            cursor: pointer;
+            transition: background 0.12s;
+            touch-action: manipulation;
+            text-align: center;
+        }
+        #panel .row button:hover {
+            background: rgba(255, 255, 255, 0.06);
+        }
+        #panel .row button.primary {
+            background: rgba(46, 204, 113, 0.12);
+            border-color: rgba(46, 204, 113, 0.15);
+            color: #2ecc71;
+        }
+        #panel .row button.primary:hover {
+            background: rgba(46, 204, 113, 0.2);
+        }
+        #panel .row button.danger {
+            background: rgba(231, 76, 60, 0.08);
+            border-color: rgba(231, 76, 60, 0.12);
+            color: #e74c3c;
+        }
+        #panel .row button.danger:hover {
+            background: rgba(231, 76, 60, 0.15);
+        }
+        #panel .dim {
+            font-size: 8px;
+            color: var(--muted);
+            opacity: 0.6;
+            letter-spacing: 0.02em;
+        }
+        #panel .divider {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 4px 0;
+        }
+        #panel .stats {
+            font-family: var(--font-mono), monospace;
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: 0.02em;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        #panel .stats .stat-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 6px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 4px;
+            border: 1px solid transparent;
+        }
+        #panel .stats .stat-row .val {
+            color: var(--text);
+            font-weight: bold;
+        }
+        #panel .stats .stat-row .label {
+            color: var(--muted);
+            opacity: 0.7;
+        }
+
+        /* ── scrollbar ── */
+        #panel::-webkit-scrollbar {
+            width: 3px;
+        }
+        #panel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #panel::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 4px;
+        }
+        #panel {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+        }
+
+        /* ── responsive ── */
+        @media (max-width: 600px) {
+            #topbar {
+                left: 6px;
+                top: 6px;
+                padding: 4px 8px;
+                gap: 4px;
+                font-size: 8px;
+                flex-wrap: wrap;
+            }
+            #topbar .brand {
+                font-size: 9px;
+            }
+            #topbar button,
+            #topbar label {
+                font-size: 7px;
+                padding: 3px 6px;
+            }
+            #topbar .status {
+                font-size: 8px;
+                max-width: 120px;
+                padding: 2px 6px;
+            }
+            #panel {
+                right: 6px;
+                top: 48px;
+                width: 160px;
+                max-width: 44vw;
+                padding: 8px;
+                font-size: 7px;
+                max-height: calc(100% - 70px);
+            }
+            #panel .row button {
+                font-size: 6px;
+                padding: 3px 4px;
+                min-width: 32px;
+            }
+            #panel .stats {
+                font-size: 8px;
+            }
+            #bottombar {
+                left: 6px;
+                bottom: 6px;
+                padding: 4px 8px;
+                font-size: 8px;
+                gap: 4px;
+            }
+        }
+        @media (max-width: 420px) {
+            #panel {
+                width: 130px;
+                padding: 6px;
+                right: 4px;
+                top: 42px;
+            }
+            #panel .row button {
+                font-size: 5px;
+                padding: 2px 3px;
+                min-width: 28px;
+            }
+            #topbar .brand {
+                font-size: 7px;
+            }
+            #topbar button,
+            #topbar label {
+                font-size: 6px;
+                padding: 2px 4px;
+            }
+            #topbar .status {
+                font-size: 7px;
+                max-width: 80px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <!-- digital rain -->
+        <canvas id="rainCanvas"></canvas>
+
+        <!-- Three.js canvas -->
+        <canvas id="c"></canvas>
+
+        <!-- top bar -->
+        <div id="topbar">
+            <div class="brand">🧊 STL<span>Viewer</span></div>
+            <label class="file-label" for="fileInput">📂 Upload STL</label>
+            <input type="file" id="fileInput" accept=".stl,.STL" />
+            <button id="loadExample" class="primary">📋 Example</button>
+            <button id="clearModel" class="danger">🗑️ Clear</button>
+            <span class="status" id="status">drop a .stl file</span>
+        </div>
+
+        <!-- right panel -->
+        <div id="panel">
+            <div class="row">
+                <button id="viewReset">⟲ Reset</button>
+                <button id="viewTop">⬆ Top</button>
+                <button id="viewFront">⬛ Front</button>
+                <button id="viewSide">◼ Side</button>
+            </div>
+            <div class="row">
+                <button id="toggleWire" class="dim">🔲 Wire</button>
+                <button id="toggleRain" class="dim">🌧 Rain</button>
+                <button id="toggleAutoRotate" class="dim">🔄 Auto</button>
+                <button id="toggleFlatShading" class="dim">◫ Flat</button>
+            </div>
+            <hr class="divider" />
+            <div class="stats">
+                <div class="stat-row"><span class="label">Vertices</span><span class="val" id="vertCount">—</span></div>
+                <div class="stat-row"><span class="label">Triangles</span><span class="val" id="triCount">—</span></div>
+                <div class="stat-row"><span class="label">Size</span><span class="val" id="modelSize">—</span></div>
+                <div class="stat-row"><span class="label">File</span><span class="val" id="fileName" style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span></div>
+            </div>
+            <hr class="divider" />
+            <div class="dim" style="font-size:8px;line-height:1.6;opacity:0.5;text-align:center;">
+                Drag & drop STL files<br />
+                Orbit: drag · Zoom: scroll
+            </div>
+        </div>
+
+        <!-- bottom bar -->
+        <div id="bottombar">
+            <span class="dot"></span>
+            <span><strong>Blender Plus</strong> · STL viewer</span>
+            <span style="opacity:0.4;">|</span>
+            <span style="opacity:0.6;">v6 · retro 3D</span>
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://esm.sh/three@0.158.0",
+                "three/addons/": "https://esm.sh/three@0.158.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  IMPORTS
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  DIGITAL RAIN
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        const rainCanvas = document.getElementById('rainCanvas');
+        const rctx = rainCanvas.getContext('2d');
+        let rainW, rainH;
+        const RAIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾍ';
+        const RAIN_FONT = '16px "VT323", monospace';
+        let rainDrops = [];
+        let rainVisible = true;
+
+        function resizeRain() {
+            const rect = document.getElementById('app').getBoundingClientRect();
+            rainCanvas.width = rect.width * devicePixelRatio;
+            rainCanvas.height = rect.height * devicePixelRatio;
+            rainCanvas.style.width = rect.width + 'px';
+            rainCanvas.style.height = rect.height + 'px';
+            rainW = rainCanvas.width;
+            rainH = rainCanvas.height;
+            rctx.scale(devicePixelRatio, devicePixelRatio);
+            const cols = Math.floor(rect.width / 12);
+            rainDrops = [];
+            for (let i = 0; i < cols; i++) {
+                rainDrops.push({
+                    x: i * 12 + Math.random() * 4,
+                    y: -Math.random() * rect.height,
+                    speed: 0.5 + Math.random() * 1.6,
+                    length: 5 + Math.floor(Math.random() * 14),
+                    chars: Array.from({ length: 20 }, () => RAIN_CHARS[Math.floor(Math.random() * RAIN_CHARS.length)]),
+                    brightness: 0.3 + Math.random() * 0.7,
+                });
+            }
+        }
+
+        function drawRain(time) {
+            if (!rainVisible) { rctx.clearRect(0, 0, rainW, rainH); return; }
+            const rect = document.getElementById('app').getBoundingClientRect();
+            const w = rect.width,
+                h = rect.height;
+            rctx.clearRect(0, 0, w, h);
+            const grad = rctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
+            grad.addColorStop(0, 'rgba(8,18,8,0.85)');
+            grad.addColorStop(1, 'rgba(2,8,2,0.98)');
+            rctx.fillStyle = grad;
+            rctx.fillRect(0, 0, w, h);
+            rctx.font = RAIN_FONT;
+            rctx.textAlign = 'center';
+            rctx.textBaseline = 'top';
+            for (const d of rainDrops) {
+                const charIdx = Math.floor((time * 0.04 + d.x * 0.1) % d.chars.length);
+                const char = d.chars[charIdx];
+                for (let j = 0; j < d.length; j++) {
+                    const yPos = d.y - j * 17;
+                    if (yPos < -16 || yPos > h + 16) continue;
+                    const alpha = (j === 0) ? 0.9 : 0.06 + 0.16 * (1 - j / d.length);
+                    const bright = d.brightness * (0.5 + 0.5 * (1 - j / d.length));
+                    const hue = 120 + Math.sin(time * 0.001 + d.x) * 3;
+                    rctx.shadowColor = `hsla(${hue}, 90%, 50%, ${alpha * 0.25})`;
+                    rctx.shadowBlur = 10;
+                    rctx.fillStyle = `hsla(${hue}, 80%, ${38 + 35 * bright}%, ${alpha})`;
+                    rctx.fillText(char, d.x, yPos);
+                }
+                d.y += d.speed * 0.7;
+                if (d.y - d.length * 17 > h) {
+                    d.y = -Math.random() * h * 0.3;
+                    d.speed = 0.5 + Math.random() * 1.6;
+                    d.length = 5 + Math.floor(Math.random() * 14);
+                    d.brightness = 0.3 + Math.random() * 0.7;
+                    d.x = (Math.random() * w);
+                }
+            }
+            rctx.shadowBlur = 0;
+            rctx.fillStyle = 'rgba(0,0,0,0.02)';
+            for (let y = 0; y < h; y += 4) rctx.fillRect(0, y, w, 1);
+            const vig = rctx.createRadialGradient(w / 2, h / 2, w * 0.15, w / 2, h / 2, w * 0.9);
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, 'rgba(0,10,0,0.30)');
+            rctx.fillStyle = vig;
+            rctx.fillRect(0, 0, w, h);
+        }
+        resizeRain();
+        window.addEventListener('resize', resizeRain);
+        let rainTime = 0;
+
+        function animateRain(now) {
+            rainTime = now;
+            drawRain(now);
+            requestAnimationFrame(animateRain);
+        }
+        requestAnimationFrame(animateRain);
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  THREE.JS SETUP
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        const canvas = document.getElementById('c');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x000000, 0);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+
+        const scene = new THREE.Scene();
+
+        // ── lighting ──
+        const ambient = new THREE.AmbientLight(0x404060, 0.5);
+        scene.add(ambient);
+
+        const keyLight = new THREE.DirectionalLight(0xffeedd, 1.8);
+        keyLight.position.set(8, 15, 10);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 1024;
+        keyLight.shadow.mapSize.height = 1024;
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0x4488ff, 0.6);
+        fillLight.position.set(-5, 3, -8);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.DirectionalLight(0x88ccff, 0.4);
+        rimLight.position.set(0, -5, 10);
+        scene.add(rimLight);
+
+        const hemi = new THREE.HemisphereLight(0x4466aa, 0x222222, 0.4);
+        scene.add(hemi);
+
+        // ── camera ──
+        const cam = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 500);
+        cam.position.set(8, 6, 12);
+        cam.lookAt(0, 0, 0);
+
+        const controls = new OrbitControls(cam, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.1;
+        controls.minDistance = 2;
+        controls.maxDistance = 200;
+        controls.target.set(0, 0, 0);
+
+        // ── grid & helpers ──
+        const gridHelper = new THREE.GridHelper(20, 20, 0x2ecc71, 0x1a5a3a);
+        gridHelper.position.y = -0.5;
+        scene.add(gridHelper);
+
+        const axesHelper = new THREE.AxesHelper(3);
+        axesHelper.position.y = -0.49;
+        scene.add(axesHelper);
+
+        // ground plane for shadows
+        const groundGeo = new THREE.PlaneGeometry(40, 40);
+        const groundMat = new THREE.ShadowMaterial({ opacity: 0.3, color: 0x000000 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.5;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // ── model group ──
+        const modelGroup = new THREE.Group();
+        scene.add(modelGroup);
+
+        // ── state ──
+        let currentModel = null;
+        let wireframeMode = false;
+        let autoRotate = false;
+        let flatShading = false;
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  LOAD STL
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        const loader = new STLLoader();
+
+        function loadSTL(arrayBuffer, fileName = 'model.stl') {
+            try {
+                const geometry = loader.parse(arrayBuffer);
+                geometry.computeVertexNormals();
+
+                // compute bounding box
+                const box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+                const size = box.getSize(new THREE.Vector3());
+                const center = new THREE.Vector3();
+                box.getCenter(center);
+
+                // center the geometry
+                geometry.translate(-center.x, -center.y, -center.z);
+
+                // smooth or flat shading
+                const material = new THREE.MeshStandardMaterial({
+                    color: 0x2ecc71,
+                    roughness: 0.3,
+                    metalness: 0.6,
+                    emissive: 0x0a2a0a,
+                    emissiveIntensity: 0.05,
+                    flatShading: flatShading,
+                    side: THREE.DoubleSide,
+                    envMapIntensity: 1.0,
+                });
+
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+
+                // clear old model
+                while (modelGroup.children.length) {
+                    const child = modelGroup.children[0];
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                    modelGroup.remove(child);
+                }
+
+                modelGroup.add(mesh);
+                currentModel = mesh;
+
+                // auto-fit camera
+                const maxDim = Math.max(size.x, size.y, size.z);
+                const dist = Math.max(maxDim * 2.2, 5);
+                cam.position.set(dist * 0.7, dist * 0.5, dist * 0.8);
+                controls.target.set(0, 0, 0);
+                controls.update();
+
+                // update stats
+                const verts = geometry.attributes.position.count;
+                const tris = verts / 3;
+                document.getElementById('vertCount').textContent = verts.toLocaleString();
+                document.getElementById('triCount').textContent = tris.toLocaleString();
+                document.getElementById('modelSize').textContent =
+                    `${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}`;
+                document.getElementById('fileName').textContent = fileName;
+
+                document.getElementById('status').textContent = `✅ ${fileName} (${tris.toLocaleString()} tris)`;
+                document.getElementById('status').className = 'status ok';
+
+                return true;
+            } catch (err) {
+                console.error(err);
+                document.getElementById('status').textContent = '❌ ' + err.message;
+                document.getElementById('status').className = 'status';
+                return false;
+            }
+        }
+
+        function loadExample() {
+            // Generate a simple parametric shape: a torus knot
+            const geo = new THREE.TorusKnotGeometry(1.2, 0.4, 128, 16);
+            geo.computeVertexNormals();
+            const box = new THREE.Box3().setFromBufferAttribute(geo.attributes.position);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            geo.translate(-center.x, -center.y, -center.z);
+
+            const material = new THREE.MeshStandardMaterial({
+                color: 0x2ecc71,
+                roughness: 0.25,
+                metalness: 0.7,
+                emissive: 0x0a2a0a,
+                emissiveIntensity: 0.05,
+                flatShading: flatShading,
+                side: THREE.DoubleSide,
+            });
+
+            const mesh = new THREE.Mesh(geo, material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+
+            while (modelGroup.children.length) {
+                const child = modelGroup.children[0];
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) child.material.dispose();
+                modelGroup.remove(child);
+            }
+
+            modelGroup.add(mesh);
+            currentModel = mesh;
+
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const dist = Math.max(maxDim * 2.2, 5);
+            cam.position.set(dist * 0.7, dist * 0.5, dist * 0.8);
+            controls.target.set(0, 0, 0);
+            controls.update();
+
+            const verts = geo.attributes.position.count;
+            document.getElementById('vertCount').textContent = verts.toLocaleString();
+            document.getElementById('triCount').textContent = (verts / 3).toLocaleString();
+            document.getElementById('modelSize').textContent =
+                `${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}`;
+            document.getElementById('fileName').textContent = 'torus-knot.stl';
+
+            document.getElementById('status').textContent = `✅ Example loaded (${(verts/3).toLocaleString()} tris)`;
+            document.getElementById('status').className = 'status ok';
+        }
+
+        function clearModel() {
+            while (modelGroup.children.length) {
+                const child = modelGroup.children[0];
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) child.material.dispose();
+                modelGroup.remove(child);
+            }
+            currentModel = null;
+            document.getElementById('vertCount').textContent = '—';
+            document.getElementById('triCount').textContent = '—';
+            document.getElementById('modelSize').textContent = '—';
+            document.getElementById('fileName').textContent = '—';
+            document.getElementById('status').textContent = 'cleared';
+            document.getElementById('status').className = 'status';
+        }
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  UI EVENTS
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const arrayBuffer = ev.target.result;
+                const ok = loadSTL(arrayBuffer, file.name);
+                if (ok) {
+                    document.getElementById('status').textContent = `📂 ${file.name}`;
+                    document.getElementById('status').className = 'status ok';
+                }
+            };
+            reader.onerror = () => {
+                document.getElementById('status').textContent = '❌ Failed to read file';
+                document.getElementById('status').className = 'status';
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        document.getElementById('loadExample').addEventListener('click', loadExample);
+        document.getElementById('clearModel').addEventListener('click', clearModel);
+
+        // view controls
+        document.getElementById('viewReset').addEventListener('click', () => {
+            controls.target.set(0, 0, 0);
+            const dist = 12;
+            cam.position.set(dist * 0.7, dist * 0.5, dist * 0.8);
+            controls.update();
+        });
+        document.getElementById('viewTop').addEventListener('click', () => {
+            controls.target.set(0, 0, 0);
+            cam.position.set(0, 20, 0.01);
+            controls.update();
+        });
+        document.getElementById('viewFront').addEventListener('click', () => {
+            controls.target.set(0, 0, 0);
+            cam.position.set(0, 0, 20);
+            controls.update();
+        });
+        document.getElementById('viewSide').addEventListener('click', () => {
+            controls.target.set(0, 0, 0);
+            cam.position.set(20, 0, 0);
+            controls.update();
+        });
+
+        document.getElementById('toggleWire').addEventListener('click', (btn) => {
+            wireframeMode = !wireframeMode;
+            modelGroup.traverse(child => {
+                if (child.isMesh && child.material) {
+                    if (Array.isArray(child.material)) {
+                        child.material.forEach(m => m.wireframe = wireframeMode);
+                    } else {
+                        child.material.wireframe = wireframeMode;
+                    }
+                }
+            });
+            btn.target.textContent = wireframeMode ? '🔲 Solid' : '🔲 Wire';
+        });
+
+        document.getElementById('toggleRain').addEventListener('click', (btn) => {
+            rainVisible = !rainVisible;
+            btn.target.textContent = rainVisible ? '🌧 Rain' : '🌧 Off';
+        });
+
+        document.getElementById('toggleAutoRotate').addEventListener('click', (btn) => {
+            autoRotate = !autoRotate;
+            btn.target.textContent = autoRotate ? '🔄 Stop' : '🔄 Auto';
+        });
+
+        document.getElementById('toggleFlatShading').addEventListener('click', (btn) => {
+            flatShading = !flatShading;
+            btn.target.textContent = flatShading ? '◫ Smooth' : '◫ Flat';
+            // re-apply to current model
+            if (currentModel) {
+                const geo = currentModel.geometry;
+                const pos = geo.attributes.position;
+                if (pos) {
+                    const newGeo = new THREE.BufferGeometry();
+                    newGeo.setAttribute('position', pos.clone());
+                    newGeo.computeVertexNormals();
+                    const mat = currentModel.material.clone();
+                    mat.flatShading = flatShading;
+                    mat.needsUpdate = true;
+                    const newMesh = new THREE.Mesh(newGeo, mat);
+                    newMesh.castShadow = true;
+                    newMesh.receiveShadow = true;
+                    const parent = currentModel.parent;
+                    const idx = parent.children.indexOf(currentModel);
+                    parent.remove(currentModel);
+                    if (currentModel.geometry) currentModel.geometry.dispose();
+                    if (currentModel.material) currentModel.material.dispose();
+                    parent.add(newMesh);
+                    currentModel = newMesh;
+                    document.getElementById('status').textContent = `✅ Shading updated`;
+                    document.getElementById('status').className = 'status ok';
+                }
+            }
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  DRAG & DROP
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        document.addEventListener('dragover', (e) => { e.preventDefault(); });
+        document.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const files = e.dataTransfer.files;
+            if (files.length === 0) return;
+            const file = files[0];
+            const name = file.name.toLowerCase();
+            if (!name.endsWith('.stl')) {
+                document.getElementById('status').textContent = '⚠️ Please drop an STL file';
+                document.getElementById('status').className = 'status';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const arrayBuffer = ev.target.result;
+                const ok = loadSTL(arrayBuffer, file.name);
+                if (ok) {
+                    document.getElementById('status').textContent = `📂 ${file.name}`;
+                    document.getElementById('status').className = 'status ok';
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    document.getElementById('fileInput').files = dt.files;
+                }
+            };
+            reader.onerror = () => {
+                document.getElementById('status').textContent = '❌ Failed to read file';
+                document.getElementById('status').className = 'status';
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  RENDER LOOP
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        function render() {
+            if (autoRotate && modelGroup.children.length > 0) {
+                modelGroup.rotation.y += 0.005;
+            }
+            controls.update();
+            renderer.render(scene, cam);
+            requestAnimationFrame(render);
+        }
+        render();
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  RESIZE
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        window.addEventListener('resize', () => {
+            const w = window.innerWidth,
+                h = window.innerHeight;
+            renderer.setSize(w, h);
+            cam.aspect = w / h;
+            cam.updateProjectionMatrix();
+        });
+
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        //  INIT
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        document.getElementById('status').textContent = 'drop a .stl file or load example';
+        document.getElementById('status').className = 'status';
+
+        console.log('🧊 STL Viewer · Blender Plus');
+        console.log('📂 Drag & drop STL files');
+        console.log('🔄 Orbit: drag · Zoom: scroll');
+    </script>
+</body>
+</html>
